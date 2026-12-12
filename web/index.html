@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Keepraw-Ledger 本地优先的信用卡账本与账单归档工具：账单在浏览器内解析，不上传、不联网。"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Keepraw-Ledger · 本地优先</title>
+    <script src="%BASE_URL%src/keepraw-theme.js"></script>
+    <link rel="stylesheet" href="/src/ui/theme.css" />
+    <link rel="icon" type="image/svg+xml" href="/src/keepraw/logo/svg/keepraw-mark.svg?no-inline" />
+  </head>
+  <body class="kr-ui">
+    <div id="root"></div>
+    <noscript><p class="kr-alert" data-tone="info">该应用需要启用 JavaScript 才能在本地解析账单文件。</p></noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

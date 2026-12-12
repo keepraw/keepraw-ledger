@@ -1,0 +1,54 @@
+{
+  "name": "keepraw-ledger",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Privacy-first local ledger for credit card statements.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --force",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test && playwright test --config playwright.production.config.ts",
+    "test:migration": "vitest run tests/bocColumnChoice.test.ts tests/directionResolution.test.ts tests/directionFirst.test.ts tests/historicalMigration.test.ts tests/nativeLedgerImport.test.ts tests/nativeRecoveryAudit.test.ts tests/nativeConfidenceRepair.test.ts tests/nativeConfidenceReview.test.tsx tests/nativeBackupCleanup.test.ts && playwright test e2e/bocColumnChoice.spec.ts e2e/directionResolution.spec.ts e2e/directionFirst.spec.ts e2e/historicalMigration.spec.ts e2e/nativeLedgerImport.spec.ts e2e/nativeConfidenceRepair.spec.ts e2e/nativeBackupRestore.spec.ts",
+    "migration:audit": "node scripts/migration-audit.mjs",
+    "native:recovery-audit": "node scripts/native-recovery-audit.mjs",
+    "golden:generate": "node scripts/generate-golden.mjs",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
+  },
+  "dependencies": {
+    "dexie": "^4.0.11",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "^4.10.38",
+    "postal-mime": "^2.4.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "^22.20.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@typescript-eslint/eslint-plugin": "^8.19.1",
+    "@typescript-eslint/parser": "^8.19.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@vitest/ui": "4.1.11",
+    "eslint": "^8.57.1",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "fake-indexeddb": "^6.0.0",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "4.1.11",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "esbuild@0.21.5": true
+  }
+}

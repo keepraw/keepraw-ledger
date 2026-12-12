@@ -1,0 +1,120 @@
+/* Shared values for Keepraw Web interfaces. Light is the default. */
+:root {
+  --kr-brand-ink: #20231f;
+  --kr-brand-paper: #f5f4ef;
+  --kr-brand-raw-sienna: #c8553d; /* The ember in the official mark. */
+
+  --kr-font-sans-sc: Inter, MiSans, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --kr-font-sans-tc: Inter, "MiSans TC", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif;
+  --kr-font-mono: "JetBrains Mono", SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+  --kr-font-ui: var(--kr-font-sans-sc);
+
+  /* Size / line height, for the CSS font shorthand. */
+  --kr-type-page-title: 1.5rem/2.125rem;
+  --kr-type-section-heading: 1.125rem/1.625rem;
+  --kr-type-card-title: 0.9375rem/1.375rem;
+  --kr-type-body: 0.875rem/1.375rem;
+  --kr-type-table-cell: 0.8125rem/1.25rem;
+  --kr-type-caption: 0.75rem/1.125rem;
+  --kr-type-label: 0.8125rem/1.125rem;
+  --kr-type-label-sm: 0.75rem/1rem;
+  --kr-type-metric-lg: 1.5rem/1.875rem;
+  --kr-type-metric-md: 1.125rem/1.5rem;
+  --kr-type-mono: 0.75rem/1.125rem;
+
+  --kr-space-1: 4px;
+  --kr-space-2: 8px;
+  --kr-space-3: 12px;
+  --kr-space-4: 16px;
+  --kr-space-5: 20px;
+  --kr-space-6: 24px;
+  --kr-space-8: 32px;
+  --kr-space-10: 40px;
+  --kr-space-12: 48px;
+  --kr-radius-sm: 4px;
+  --kr-radius-default: 6px;
+  --kr-radius-md: 8px;
+  --kr-radius-lg: 12px;
+  --kr-control-height: 36px;
+  --kr-control-compact: 28px;
+  --kr-motion-state: 100ms;
+  --kr-motion-enter: 180ms;
+  --kr-motion-exit: 120ms;
+}
+
+:is([lang|="zh-Hant" i], [lang="zh-TW" i], [lang="zh-HK" i], [lang="zh-MO" i]) {
+  --kr-font-ui: var(--kr-font-sans-tc);
+}
+
+:is([lang|="zh-Hans" i], [lang="zh-CN" i], [lang="zh-SG" i]) {
+  --kr-font-ui: var(--kr-font-sans-sc);
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --kr-color-primary: var(--kr-brand-ink);
+  --kr-color-on-primary: var(--kr-brand-paper);
+  --kr-color-surface: #f3f4f6;
+  --kr-color-on-surface: var(--kr-brand-ink);
+  --kr-color-surface-elevated: #ffffff;
+  --kr-color-surface-secondary: #e7e9ec;
+  --kr-color-surface-input: #ffffff;
+  --kr-color-text-secondary: #5c5f5a;
+  --kr-color-border: #d3d6da;
+  --kr-color-divider: #e1e3e7;
+  --kr-color-control-border: #797c74;
+
+  --kr-color-success-bg: #eaf4ec;
+  --kr-color-on-success-bg: #164626;
+  --kr-color-warning-bg: #fdf3e7;
+  --kr-color-on-warning-bg: #6b3204;
+  --kr-color-error: #b41c1c;
+  --kr-color-on-error: #ffffff;
+  --kr-color-error-bg: #fdecec;
+  --kr-color-on-error-bg: #7f1414;
+  --kr-color-info-bg: #eef3fc;
+  --kr-color-on-info-bg: #153a9e;
+  --kr-color-pending-bg: #f5f0e4;
+  --kr-color-on-pending-bg: #4d3e24;
+  --kr-shadow-overlay: 0 4px 12px rgb(32 35 31 / 8%);
+  --kr-shadow-dialog: 0 8px 24px rgb(32 35 31 / 12%);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --kr-color-primary: #e6e4dd;
+  --kr-color-on-primary: #1a1c19;
+  --kr-color-surface: #171916;
+  --kr-color-on-surface: #ecebe4;
+  --kr-color-surface-elevated: var(--kr-brand-ink);
+  --kr-color-surface-secondary: #282b26;
+  --kr-color-surface-input: #141613;
+  --kr-color-text-secondary: #a3a59f;
+  --kr-color-border: #343732;
+  --kr-color-divider: #2a2d28;
+  --kr-color-control-border: #83867e;
+
+  --kr-color-success-bg: #13291b;
+  --kr-color-on-success-bg: #92d69d;
+  --kr-color-warning-bg: #2d2011;
+  --kr-color-on-warning-bg: #fbd38d;
+  --kr-color-error: #f87171;
+  --kr-color-on-error: #410002;
+  --kr-color-error-bg: #311616;
+  --kr-color-on-error-bg: #fca5a5;
+  --kr-color-info-bg: #172038;
+  --kr-color-on-info-bg: #b7c4ff;
+  --kr-color-pending-bg: #2a2419;
+  --kr-color-on-pending-bg: #fadfb4;
+  --kr-shadow-overlay: 0 4px 12px rgb(0 0 0 / 24%);
+  --kr-shadow-dialog: 0 8px 24px rgb(0 0 0 / 32%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --kr-motion-state: 0ms;
+    --kr-motion-enter: 0ms;
+    --kr-motion-exit: 0ms;
+  }
+}
