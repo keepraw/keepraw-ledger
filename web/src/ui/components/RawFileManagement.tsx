@@ -1,8 +1,9 @@
+import { TableRegion } from './ui'
 import { useMemo, useState } from 'react'
 import { bankName } from '../../core/types'
 import type { listArchiveFiles } from '../../db/repository'
 import { MAX_ENTRY_BYTES, MAX_EXPANDED_BYTES } from '../../backup/zipSafety'
-import { ReviewPagination, useReviewPagination } from './ReviewPagination'
+import { Pagination, usePagination } from './Pagination'
 
 type ArchiveFile = Awaited<ReturnType<typeof listArchiveFiles>>['files'][number]
 const sizeLabel = (size: number) => `${(size / 1024 / 1024).toFixed(2)} MiB`
@@ -26,7 +27,7 @@ export function RawFileManagement({ files, downloadOriginal, changeExternal }: {
     const needle = search.trim().toLowerCase()
     return files.filter(file => file.fileName.toLowerCase().includes(needle))
   }, [files, search])
-  const pagination = useReviewPagination(filtered.length, search)
+  const pagination = usePagination(filtered.length, search)
 
   return (
     <section className="stack" aria-label="原始文件管理">
@@ -60,7 +61,7 @@ export function RawFileManagement({ files, downloadOriginal, changeExternal }: {
       {expanded ? (
         <div className="stack" id="raw-file-list">
           <input className="kr-input" aria-label="搜索原始文件名" placeholder="搜索文件名" value={search} onChange={event => setSearch(event.target.value)} />
-          <div className="kr-table-wrap" role="region" aria-label="原始文件列表" tabIndex={0}>
+          <TableRegion label="原始文件列表">
             <table className="kr-table" aria-label="原始文件列表">
               <thead><tr><th scope="col">文件名</th><th scope="col">银行</th><th scope="col" className="kr-number">大小</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
               <tbody>
@@ -79,8 +80,8 @@ export function RawFileManagement({ files, downloadOriginal, changeExternal }: {
                 {filtered.length === 0 ? <tr><td colSpan={5}>没有匹配的原始文件。</td></tr> : null}
               </tbody>
             </table>
-          </div>
-          <ReviewPagination label="原始文件" pagination={pagination} />
+          </TableRegion>
+          <Pagination label="原始文件" unit="个" pagination={pagination} />
         </div>
       ) : null}
     </section>

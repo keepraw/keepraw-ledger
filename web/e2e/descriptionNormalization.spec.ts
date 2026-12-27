@@ -19,7 +19,7 @@ for (const format of MIGRATION_FORMATS) {
     await expect(page.getByTestId('legacy-preview')).toHaveCount(0)
     await page.goto('/#/transactions')
     await expect(page.locator('tbody tr')).toContainText(normalized)
-    await expect(page.locator('tbody td[title]').first()).toHaveAttribute('title', `${normalized}｜原始：${raw}`)
+    await expect(page.getByTestId('transactions-table').getByRole('button', { name: normalized })).toHaveAttribute('title', `${normalized}｜原始：${raw}`)
     for (const query of [normalized, raw]) {
       await page.getByTestId('transaction-search').fill(query)
       await expect(page.locator('tbody tr')).toHaveCount(1)
@@ -40,7 +40,7 @@ for (const format of MIGRATION_FORMATS) {
     expect(rows[1]![rows[0]!.indexOf('原始描述')]).toBe(raw)
     await page.goto('/#/review')
     await page.getByRole('checkbox', { name: '显示全部账单（可重新核对历史状态）' }).check()
-    await expect(page.locator('td[title]').filter({ hasText: normalized })).toHaveAttribute('title', raw)
+    await expect(page.getByRole('region', { name: '该账单的交易' }).getByRole('button', { name: normalized })).toHaveAttribute('title', raw)
     const before = await page.evaluate(async () => {
       const url = '/src/db/db.ts', { db } = await import(url)
       return (await db.transactions.toArray())[0]

@@ -1,17 +1,22 @@
-import { hasUnresolvedDirection, effectiveDirection, effectiveCurrencyForDirection, effectiveAmountForDirection } from '../../core/direction'
+import { LedgerFilters } from '../components/LedgerFilters'
+import { Pagination, usePagination } from '../components/Pagination'
+import { TransactionAmount, TransactionDescription, TransactionDirection } from '../components/TransactionDetails'
+import { useAsyncAction, Feedback } from '../components/Actions'
+import { pageHref, pageParams } from '../router'
+import { isIsoDate } from '../../core/dates'
+import { hasUnresolvedDirection, effectiveDirection, effectiveCurrencyForDirection, effectiveAmountForDirection, isPostedTransaction } from '../../core/direction'
 import { transactionDisplayDescription, matchesTransactionDescription } from '../../core/descriptionNormalizer'
 import { useMemo, useState } from 'react'
 import { useApp } from '../../app/AppStore'
-import { applyFilters, DEFAULT_FILTERS, type Filters } from '../../core/analytics'
-import { formatMinor } from '../../core/money'
-import { bankName, type BankId, type Transaction } from '../../core/types'
+import { applyFilters, filterByStatementTrust, DEFAULT_FILTERS, type Filters } from '../../core/analytics'
+import { normalizeCurrencyCode } from '../../core/money'
+import { bankName, type Transaction } from '../../core/types'
 import { downloadCsv, downloadXlsx } from '../../export/tabular'
-import { Badge, DemoBadge, EmptyState, ReviewStatusBadge, DirectionBadge } from '../components/ui'
+import { Badge, DemoBadge, EmptyState, ReviewStatusBadge, TableRegion } from '../components/ui'
 
 type SortKey = 'transactionDate' | 'postingDate' | 'description' | 'settlementAmountMinor' | 'direction'
 type SortDir = 'asc' | 'desc'
 
-const PAGE_SIZE = 50
 const collator = new Intl.Collator()
 const compareDates = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0
 
@@ -66,19 +71,48 @@ export function sortTransactions(transactions: Transaction[], sortKey: SortKey, 
 }
 
 export function TransactionsPage() {
-  const { visibleTransactions, state } = useApp()
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS)
+  const { visibleTransactions, visibleStatements, state } = useApp()
+  const banks = useMemo(() => [...new Set(visibleTransactions.map(tx => tx.bank))], [visibleTransactions])
+  const cards = useMemo(() => [...new Set(visibleTransactions.map(tx => tx.cardLast4))].filter(Boolean), [visibleTransactions])
+  const [params, setParams] = useState(pageParams)
   const [search, setSearch] = useState('')
-  const [directionFilter, setDirectionFilter] = useState<string>('')
+  const direction = params.get('direction')
+  const directionFilter = direction === 'credit' || direction === 'debit' ? direction : ''
+  const statement = params.get('statement')
+  const scope = params.get('scope')
+  const dashboard = scope === 'trusted' || scope === 'all'
+  const filters = useMemo<Filters>(() => {
+    const from = params.get('from'), to = params.get('to')
+    return {
+      ...DEFAULT_FILTERS, from: isIsoDate(from) ? from : null, to: isIsoDate(to) ? to : null,
+      banks: banks.filter(bank => bank === params.get('bank')),
+      cards: cards.filter(card => card === params.get('card')),
+      includeUnreconciled: scope === 'all',
+    }
+  }, [params, banks, cards, scope])
+  const update = (values: Record<string, string | null | undefined>, reset = false) => {
+    const next = reset ? new URLSearchParams() : new URLSearchParams(params)
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setParams(next)
+    if (window.location.hash.startsWith('#/transactions')) {
+      window.history.replaceState(null, '', pageHref('transactions', Object.fromEntries(next)))
+    }
+  }
+  const exports = useAsyncAction()
   const [sortKey, setSortKey] = useState<SortKey>('transactionDate')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
-  const [page, setPage] = useState(0)
-
-  const banks = useMemo(() => [...new Set(visibleTransactions.map(tx => tx.bank))], [visibleTransactions])
-  const cards = useMemo(() => [...new Set(visibleTransactions.map(tx => tx.cardLast4))], [visibleTransactions])
+  const base = useMemo(() => {
+    if (!dashboard) return visibleTransactions
+    return filterByStatementTrust(visibleTransactions, visibleStatements, filters.includeUnreconciled).transactions
+      .filter(tx => isPostedTransaction(tx) && normalizeCurrencyCode(effectiveCurrencyForDirection(tx)) === 'CNY')
+  }, [dashboard, filters.includeUnreconciled, visibleStatements, visibleTransactions])
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase()
-    return applyFilters(visibleTransactions, filters).filter((tx) => {
+    return applyFilters(base, filters).filter((tx) => {
+      if (statement && tx.statementId !== statement) return false
       if (directionFilter && ((hasUnresolvedDirection(tx) && tx.directionEvidence?.kind !== 'bank') || effectiveDirection(tx) !== directionFilter)) return false
       if (!needle) return true
       return (
@@ -87,11 +121,11 @@ export function TransactionsPage() {
         bankName(tx.bank).includes(needle)
       )
     })
-  }, [visibleTransactions, filters, search, directionFilter])
+  }, [base, filters, search, directionFilter, statement])
   const rows = useMemo(() => sortTransactions(filtered, sortKey, sortDir), [filtered, sortKey, sortDir])
 
-  const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
-  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const pagination = usePagination(rows.length, JSON.stringify([params.toString(), search, sortKey, sortDir]), 50)
+  const pageRows = rows.slice(pagination.start, pagination.end)
 
   const toggleSort = (key: SortKey): void => {
     if (key === sortKey) setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'))
@@ -99,7 +133,6 @@ export function TransactionsPage() {
       setSortKey(key)
       setSortDir('asc')
     }
-    setPage(0)
   }
 
   const arrow = (key: SortKey): string => (sortKey === key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : '')
@@ -118,81 +151,51 @@ export function TransactionsPage() {
         <div>
           <h1 className="kr-page-title">交易明细</h1>
           <p>
-            共 {rows.length} 笔{state.demoMode ? '（演示数据）' : ''}，保留来源文件与原始片段以便追溯。
+            共 {rows.length} 笔{state.demoMode ? '（演示数据）' : ''}，点击交易描述查看原文、来源和备注。
           </p>
         </div>
         <div className="kr-actions">
-          <button className="kr-button" type="button" data-testid="export-csv" onClick={() => downloadCsv('交易明细.csv', rows)}>
+          <button className="kr-button" type="button" data-testid="export-csv" disabled={exports.busy} onClick={() => void exports.run(async () => downloadCsv('交易明细.csv', rows))}>
             导出 CSV
           </button>
-          <button className="kr-button" type="button" data-testid="export-xlsx" onClick={() => void downloadXlsx('交易明细.xlsx', rows)}>
+          <button className="kr-button" type="button" data-testid="export-xlsx" disabled={exports.busy} aria-busy={exports.busy} onClick={() => void exports.run(() => downloadXlsx('交易明细.xlsx', rows))}>
             导出 Excel
           </button>
         </div>
       </div>
 
+      <Feedback action={exports} />
       <div className="kr-panel">
         <div className="card-pad kr-actions transaction-filters">
+          {statement && <Badge tone="info">仅所选账单</Badge>}
+          {dashboard && <Badge tone="info">总览口径 · 人民币已入账{filters.includeUnreconciled ? ' · 含待复核账单' : ' · 排除待复核账单'}</Badge>}
           <input
             className="kr-input grow-input"
             aria-label="搜索交易"
             placeholder="搜索交易描述、原文、卡尾号"
             value={search}
             data-testid="transaction-search"
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(0)
-            }}
+            onChange={event => setSearch(event.target.value)}
           />
-          <select
-            className="kr-select"
-            aria-label="借贷方向筛选"
-            value={directionFilter}
-            onChange={(event) => {
-              setDirectionFilter(event.target.value)
-              setPage(0)
-            }}
-          >
+          <select className="kr-select" aria-label="借贷方向筛选" value={directionFilter}
+            onChange={event => update({ direction: event.target.value })}>
             <option value="">全部方向</option>
             <option value="debit">借记</option>
             <option value="credit">贷记</option>
           </select>
-          <select
-            className="kr-select"
-            aria-label="银行筛选"
-            value={filters.banks[0] ?? ''}
-            onChange={(event) => setFilters((prev) => ({ ...prev, banks: event.target.value ? [event.target.value as BankId] : [] }))}
-          >
-            <option value="">全部银行</option>
-            {banks.map((bank) => (
-              <option key={bank} value={bank}>
-                {bankName(bank)}
-              </option>
-            ))}
-          </select>
-          <select
-            className="kr-select"
-            aria-label="卡片筛选"
-            value={filters.cards[0] ?? ''}
-            onChange={(event) => setFilters((prev) => ({ ...prev, cards: event.target.value ? [event.target.value] : [] }))}
-          >
-            <option value="">全部卡片</option>
-            {cards.map((card) => (
-              <option key={card} value={card}>
-                尾号 {card}
-              </option>
-            ))}
-          </select>
+          <LedgerFilters filters={filters} banks={banks} cards={cards}
+            onChange={next => update({ bank: next.banks[0], card: next.cards[0] })} />
           <label className="kr-field">
             <span className="kr-label">起始日期</span>
             <input className="kr-input" type="date" value={filters.from ?? ''}
-              onChange={(event) => setFilters((prev) => ({ ...prev, from: event.target.value || null }))} />
+              onChange={(event) => update({ from: event.target.value })} />
           </label>
           <label className="kr-field">
             <span className="kr-label">结束日期</span>
             <input className="kr-input" type="date" value={filters.to ?? ''}
-              onChange={(event) => setFilters((prev) => ({ ...prev, to: event.target.value || null }))} />
+              onChange={(event) => update({ to: event.target.value })} />
           </label>
+          <button className="kr-button" type="button" onClick={() => { setSearch(''); update({}, true) }}>重置筛选</button>
         </div>
       </div>
 
@@ -200,7 +203,7 @@ export function TransactionsPage() {
         {pageRows.length === 0 ? (
           <EmptyState title="没有符合条件的交易" hint="调整筛选条件或导入账单后再试。" />
         ) : (
-          <div className="kr-table-wrap" role="region" aria-label="交易明细" tabIndex={0}>
+          <TableRegion label="交易明细">
             <table className="kr-table" data-testid="transactions-table">
               <thead>
                 <tr>
@@ -228,18 +231,10 @@ export function TransactionsPage() {
                         </>
                       ) : null}
                     </td>
-                    <td className="wrap-text" title={`${transactionDisplayDescription(tx)}｜原始：${tx.rawDescription}`}>
-                      {transactionDisplayDescription(tx)}
-                    </td>
-                    <td className="nowrap kr-caption">{tx.settlementCurrency}</td>
-                    <td className="kr-number">
-                      {formatMinor(effectiveAmountForDirection(tx) ?? tx.settlementAmountMinor, effectiveCurrencyForDirection(tx))}
-                      {tx.directionResolution ? <small className="kr-caption amount-note">原始：{formatMinor(tx.settlementAmountMinor, tx.settlementCurrency)}</small>
-                        : effectiveAmountForDirection(tx) === null ? <small className="kr-caption amount-note">方向待解决，未计入统计</small> : null}
-                    </td>
-                    <td className="nowrap">
-                      {hasUnresolvedDirection(tx) && tx.directionEvidence?.kind !== 'bank' ? '待选择' : <DirectionBadge direction={effectiveDirection(tx)} />}
-                    </td>
+                    <td className="wrap-text"><TransactionDescription tx={tx} showOriginal /></td>
+                    <td className="nowrap kr-caption">{effectiveCurrencyForDirection(tx)}</td>
+                    <td className="kr-number"><TransactionAmount tx={tx} /></td>
+                    <td className="nowrap"><TransactionDirection tx={tx} /></td>
                     <td className="nowrap">
                       <ReviewStatusBadge status={tx.reviewStatus} />
                     </td>
@@ -247,21 +242,9 @@ export function TransactionsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
         )}
-        <nav className="kr-pagination" aria-label="交易明细分页">
-          <span>
-            第 {page + 1} / {pageCount} 页 · 共 {rows.length} 笔
-          </span>
-          <div className="kr-actions">
-            <button className="kr-button" data-size="compact" type="button" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
-              上一页
-            </button>
-            <button className="kr-button" data-size="compact" type="button" disabled={page + 1 >= pageCount} onClick={() => setPage((p) => p + 1)}>
-              下一页
-            </button>
-          </div>
-        </nav>
+        <Pagination label="交易明细" pagination={pagination} />
       </div>
 
       <p className="kr-caption">

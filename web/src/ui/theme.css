@@ -416,3 +416,40 @@ summary {
     grid-row: 2;
   }
 }
+
+.description-link {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+  text-decoration: underline dotted var(--kr-color-text-secondary);
+  text-underline-offset: 0.22em;
+}
+
+.description-link:hover,
+.description-link:focus-visible {
+  text-decoration-style: solid;
+}
+
+.kr-dialog {
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.kr-dialog > .stack {
+  margin-block-start: var(--kr-space-3);
+}
+
+.kr-dialog .kr-evidence {
+  max-block-size: 30vh;
+  overflow: auto;
+}
+
+.kr-input.note-input {
+  block-size: auto;
+  resize: vertical;
+}

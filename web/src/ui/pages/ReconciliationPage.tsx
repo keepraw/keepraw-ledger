@@ -1,9 +1,11 @@
+import { Pagination, usePagination } from '../components/Pagination'
+import { pageHref } from '../router'
 import { useMemo } from 'react'
 import { useApp } from '../../app/AppStore'
 import { formatMinor } from '../../core/money'
 import { describeReconciliationStatus, reconcileManyStatements } from '../../core/reconciliation'
 import { bankName } from '../../core/types'
-import { Badge, EmptyState, Stat } from '../components/ui'
+import { Badge, EmptyState, Stat, TableRegion } from '../components/ui'
 
 /**
  * Statement-level reconciliation overview (read-only).
@@ -40,6 +42,8 @@ export function ReconciliationPage() {
     [visibleStatements],
   )
 
+  const pagination = usePagination(rows.length, null)
+
   return (
     <>
       <div className="page-head">
@@ -73,7 +77,7 @@ export function ReconciliationPage() {
         </div>
       ) : (
         <div className="kr-panel" data-testid="recon-page">
-          <div className="kr-table-wrap" role="region" aria-label="账单核验结果" tabIndex={0}>
+          <TableRegion label="账单核验结果">
             <table className="kr-table">
               <thead>
                 <tr>
@@ -86,7 +90,7 @@ export function ReconciliationPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((statement) => {
+                {rows.slice(pagination.start, pagination.end).map((statement) => {
                   const result = results.get(statement.id)
                   if (!result) return null
                   return (
@@ -119,7 +123,7 @@ export function ReconciliationPage() {
                         <div className="kr-caption">{result.reason}</div>
                         {result.status === 'mismatch' ? (
                           <div>
-                            <a className="kr-button" data-size="compact" href="#/review" data-testid="recon-goto-review">
+                            <a className="kr-button" data-size="compact" href={pageHref('review', { statement: statement.id })} data-testid="recon-goto-review">
                               去复核
                             </a>
                           </div>
@@ -130,11 +134,11 @@ export function ReconciliationPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
+          <Pagination label="账单核验" pagination={pagination} unit="份" />
           <div className="card-pad">
             <p className="kr-caption">
-              核验规则（第一阶段）：统计该账单下交易金额总和，与银行可靠金额字段比较；缺失银行金额时标记为信息不足，不伪造。复用已有
-              Statement.reconciliation.status，不新增字段。{describeReconciliationStatus('passed')} /
+              核验规则 统计该账单下交易金额总和，与银行可靠金额字段比较；缺失银行金额时标记为信息不足，不伪造。{describeReconciliationStatus('passed')} /
               {describeReconciliationStatus('mismatch')} /{describeReconciliationStatus('insufficient')}。
             </p>
           </div>

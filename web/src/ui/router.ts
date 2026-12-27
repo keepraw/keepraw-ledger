@@ -1,28 +1,36 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const PAGES = ['dashboard', 'quality', 'reconciliation', 'import', 'transactions', 'review', 'settings'] as const
 export type Page = (typeof PAGES)[number]
 
-function readHash(): Page {
-  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] ?? ''
+function readHash(hash: string): Page {
+  const raw = hash.replace(/^#\/?/, '').split('?')[0] ?? ''
   return (PAGES as readonly string[]).includes(raw) ? (raw as Page) : 'dashboard'
 }
 
-export function useHashPage(): [Page, (page: Page) => void] {
-  const [page, setPage] = useState<Page>(readHash)
-
+export function useHashPage() {
+  // Filters replace the current history entry without emitting hashchange.
+  // A later navigation back to the same route must still reset local state.
+  const [route, setRoute] = useState(() => ({ page: readHash(window.location.hash), navigation: 0 }))
   useEffect(() => {
-    const onChange = (): void => setPage(readHash())
+    const onChange = () => {
+      const page = readHash(window.location.hash)
+      setRoute(previous => ({ page, navigation: previous.navigation + 1 }))
+    }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
+  return route
+}
 
-  const navigate = useCallback((next: Page) => {
-    window.location.hash = `#/${next}`
-    setPage(next)
-  }, [])
+export function pageHref(page: Page, values: Record<string, string | null | undefined>) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(values)) if (value) params.set(key, value)
+  return `#/${page}${params.size ? '?' + params.toString() : ''}`
+}
 
-  return [page, navigate]
+export function pageParams() {
+  return new URLSearchParams(window.location.hash.split('?')[1])
 }
 
 export function pageTitle(page: Page): string {

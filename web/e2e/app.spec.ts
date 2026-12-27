@@ -164,8 +164,10 @@ test.describe('Settings', () => {
     const file = await download
     const path = await file.path()
     expect(path).toBeTruthy()
-    page.once('dialog', (dialog) => void dialog.accept())
     await page.getByTestId('clear-real').click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
+    await dialog.getByRole('button', { name: '确定清空' }).click()
     await expect(page.getByText(/真实数据 0 份账单、0 笔交易/)).toBeVisible()
     await page.setInputFiles('input[type="file"][accept*=".json"]', path!)
     await expect(page.getByText(/已恢复 14 笔交易/)).toBeVisible()

@@ -1,3 +1,5 @@
+import { pageHref } from '../router'
+import { LedgerFilters } from '../components/LedgerFilters'
 import { useMemo, useState } from 'react'
 import { statementNeedsReview } from '../../core/statementState'
 import { useApp } from '../../app/AppStore'
@@ -46,7 +48,7 @@ export function DashboardPage() {
     () => [...new Set(visibleTransactions.map((tx) => tx.cardLast4))].filter(Boolean).sort(),
     [visibleTransactions],
   )
-  const months = useMemo(() => trend.map((entry) => entry.month), [trend])
+  const months = useMemo(() => monthlyTrend(visibleTransactions).map(entry => entry.month), [visibleTransactions])
   const trendYears = useMemo(() => [...new Set(trend.map((entry) => entry.month.slice(0, 4)))].sort().reverse(), [trend])
   const effectiveTrendYear = trendYears.includes(selectedTrendYear) ? selectedTrendYear : (trendYears[0] ?? '')
   const displayedTrend = useMemo(
@@ -99,32 +101,8 @@ export function DashboardPage() {
               ))}
             </select>
           ) : null}
-          <select
-            className="kr-select"
-            aria-label="总览银行筛选"
-            value={filters.banks[0] ?? ''}
-            onChange={(event) => setFilters((prev) => ({ ...prev, banks: event.target.value ? [event.target.value as BankId] : [] }))}
-          >
-            <option value="">全部银行</option>
-            {BANKS.map((bank) => (
-              <option key={bank} value={bank}>
-                {bankName(bank)}
-              </option>
-            ))}
-          </select>
-          <select
-            className="kr-select"
-            aria-label="总览卡片筛选"
-            value={filters.cards[0] ?? ''}
-            onChange={(event) => setFilters((prev) => ({ ...prev, cards: event.target.value ? [event.target.value] : [] }))}
-          >
-            <option value="">全部卡片</option>
-            {cards.map((card) => (
-              <option key={card} value={card}>
-                尾号 {card}
-              </option>
-            ))}
-          </select>
+          <LedgerFilters prefix="总览" banks={BANKS} cards={cards} filters={filters} onChange={setFilters} />
+          <button className="kr-button" type="button" onClick={() => setFilters(DEFAULT_FILTERS)}>重置筛选</button>
           <label className="kr-actions row-tight kr-label">
             <input
               type="checkbox"
@@ -145,7 +123,7 @@ export function DashboardPage() {
       {pendingDuplicates > 0 ? (
         <div className="kr-alert notice-warn" data-tone="warning" data-testid="duplicate-summary-warning">
           有 {pendingDuplicates} 笔未解决的疑似重复交易仍计入统计，总额可能重复累计。
-          <a href="#/review">前往人工复核查看候选对照</a>。不会自动合并或删除。
+          <a href="#/review?flag=suspected_duplicate">前往人工复核查看候选对照</a>。不会自动合并或删除。
         </div>
       ) : null}
 
@@ -173,7 +151,7 @@ export function DashboardPage() {
               <div>
                 <strong>有 {excludedStatements} 份账单未通过对账，暂未计入以上统计</strong>
                 <p>
-                  这些账单涉及金额 ¥{formatMinor(excluded)}。确认无需对账仅关闭复核提醒，不会使账单通过对账。请到「人工复核」页查看原因，确认后再勾选「包含待复核账单」纳入统计。
+                  这些账单涉及金额 ¥{formatMinor(excluded)}。确认无需对账仅关闭复核提醒，不会使账单通过对账。<a href="#/quality">查看数据质量</a>，或到<a href="#/review">人工复核</a>查看原因，确认后再勾选「包含待复核账单」纳入统计。
                 </p>
               </div>
             </div>
@@ -247,7 +225,9 @@ export function DashboardPage() {
                 </div>
               </div>
               <div className="card-pad">
-                <HorizontalBars data={byBank.map((entry) => ({ label: bankName(entry.label as BankId), value: entry.value }))} formatValue={(v) => `¥${formatMinor(v)}`} />
+                <HorizontalBars data={byBank.map((entry) => ({ label: bankName(entry.label as BankId), value: entry.value,
+                    href: pageHref('transactions', { bank: entry.label, direction: 'debit', card: filters.cards[0],
+                      from: filters.from, to: filters.to, scope: filters.includeUnreconciled ? 'all' : 'trusted' }) }))} formatValue={(v) => `¥${formatMinor(v)}`} />
               </div>
             </div>
 

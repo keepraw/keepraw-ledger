@@ -10,7 +10,14 @@ Python implementation has been removed; TypeScript is the only production path:
 XLSX Import → TypeScript Importer → IndexedDB → JSON Backup → Browser Restore.
 
 The audited production path is `AppStore.previewLegacyImport` →
-`previewLegacyWorkbook` → `readSheetData` / SheetJS, followed by
+`previewLegacyWorkbook` → `parseUploadedWorkbook` → `detectLegacyAdapter` →
+`openWorkbook` / SheetJS. Each upload is decoded once. For files of at least
+512 KiB, browsers with Worker support run format detection and row parsing in
+a same-origin module Worker. Only the upload bytes are sent to the Worker.
+Smaller files and browsers without Workers use the same parser on the main
+thread. Comparing rows to local records and preparing the preview still run
+on the main thread. Canceling the preview leaves the ledger unchanged.
+Confirmation runs
 `planLegacyImport` → `persistLegacyImport` / Dexie. JSON uses
 `exportDataBackup` and `importBackup`; spreadsheet export uses `downloadXlsx`.
 None of these paths launches Python or reads SQLite. The optional

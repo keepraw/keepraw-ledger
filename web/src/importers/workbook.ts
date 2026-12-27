@@ -14,14 +14,22 @@ export interface SheetData {
 }
 
 export async function readSheetData(buffer: ArrayBuffer, sheetName: string): Promise<SheetData> {
+  const sheet = await openWorkbook(buffer)
+  return sheet(sheetName)
+}
+
+/** Reuse one decoded workbook while trying the supported formats in order. */
+export async function openWorkbook(buffer: ArrayBuffer) {
   const XLSX = await import('xlsx')
   const workbook = XLSX.read(buffer, { type: 'array' })
   if (workbook.Workbook?.WBProps?.date1904) {
     throw new Error('历史工作簿使用 1904 日期系统，暂不支持；请核实日期后转换为 1900 日期系统')
   }
   const sheetNames: string[] = workbook.SheetNames ?? []
-  const sheet = workbook.Sheets[sheetName]
-  if (!sheet) return { sheetNames, rows: [] }
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: null }) as unknown[][]
-  return { sheetNames, rows: Array.isArray(rows) ? rows : [] }
+  return (sheetName: string): SheetData => {
+    const sheet = workbook.Sheets[sheetName]
+    if (!sheet) return { sheetNames, rows: [] }
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: null })
+    return { sheetNames, rows: Array.isArray(rows) ? rows : [] }
+  }
 }

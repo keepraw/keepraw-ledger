@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { statementNeedsReview } from '../core/statementState'
 import { useApp } from '../app/AppStore'
 import { pageTitle, useHashPage, type Page } from './router'
@@ -7,13 +7,13 @@ import lockupLight from '../keepraw/logo/svg/keepraw-lockup-light.svg?no-inline'
 import lockupDark from '../keepraw/logo/svg/keepraw-lockup-dark.svg?no-inline'
 import markLight from '../keepraw/logo/svg/keepraw-mark.svg?no-inline'
 import markDark from '../keepraw/logo/svg/keepraw-mark-on-dark.svg?no-inline'
-import { DashboardPage } from './pages/DashboardPage'
-import { DataQualityPage } from './pages/DataQualityPage'
-import { ImportPage } from './pages/ImportPage'
-import { ReconciliationPage } from './pages/ReconciliationPage'
-import { ReviewPage } from './pages/ReviewPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { TransactionsPage } from './pages/TransactionsPage'
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then(module => ({ default: module.DashboardPage })))
+const DataQualityPage = lazy(() => import('./pages/DataQualityPage').then(module => ({ default: module.DataQualityPage })))
+const ImportPage = lazy(() => import('./pages/ImportPage').then(module => ({ default: module.ImportPage })))
+const ReconciliationPage = lazy(() => import('./pages/ReconciliationPage').then(module => ({ default: module.ReconciliationPage })))
+const ReviewPage = lazy(() => import('./pages/ReviewPage').then(module => ({ default: module.ReviewPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })))
+const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then(module => ({ default: module.TransactionsPage })))
 
 const NAV: Array<{ page: Page; label: string }> = [
   { page: 'dashboard', label: '资金流向总览' },
@@ -26,7 +26,7 @@ const NAV: Array<{ page: Page; label: string }> = [
 ]
 
 export function AppShell() {
-  const [page, navigate] = useHashPage()
+  const { page, navigation } = useHashPage()
   const { state, visibleStatements } = useApp()
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export function AppShell() {
 
   const { theme } = state.settings
   useLayoutEffect(() => {
-    if (!state.ready) return
+    if (!state.ready && !state.startupFailed) return
 
     const root = document.documentElement
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -54,7 +54,7 @@ export function AppShell() {
     if (theme !== 'system') return
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
-  }, [state.ready, theme])
+  }, [state.ready, state.startupFailed, theme])
 
   const pending = visibleStatements.filter(statementNeedsReview).length
 
@@ -74,10 +74,6 @@ export function AppShell() {
                 href={`#/${item.page}`}
                 aria-current={page === item.page ? 'page' : undefined}
                 data-testid={`nav-${item.page}`}
-                onClick={(event) => {
-                  event.preventDefault()
-                  navigate(item.page)
-                }}
               >
                 {item.label}
                 {item.page === 'review' && pending > 0 ? <Badge tone="warn">{pending}</Badge> : null}
@@ -95,20 +91,31 @@ export function AppShell() {
           <div className="kr-alert notice-warn" data-tone="warning">
             <DemoBadge />
             <div>
-              <strong>演示模式已开启，当前页面全部为虚构数据</strong>
+              <strong>演示模式已开启，交易与统计使用虚构数据</strong>
               <p>
-                为避免与真实账户混淆，演示模式下真实账单被完全隐藏，并且禁止导入。到「数据与设置」页可随时关闭。
+                演示模式禁止导入账单。JSON 和 ZIP 备份和恢复仍操作本机真实账本。
               </p>
+              {page !== 'settings' && <a href="#/settings">前往设置关闭演示模式</a>}
             </div>
           </div>
         ) : null}
 
-        {!state.ready ? (
+        {state.startupFailed ? (
+          <section className="kr-alert stack" data-tone="error" role="alert">
+            <h1 className="kr-section-heading">无法读取本机账本</h1>
+            <p>请检查浏览器是否允许本站使用本地存储，并关闭其他正在升级账本的标签页。请勿清除浏览器数据。</p>
+            <div><button type="button" className="kr-button" onClick={() => window.location.reload()}>重新加载</button></div>
+          </section>
+        ) : !state.ready ? (
           <div className="kr-panel card-pad">
             <span className="kr-loading" role="status">正在读取本地数据…</span>
           </div>
         ) : (
-          <PageBody page={page} />
+          <PageBoundary key={navigation}>
+            <Suspense fallback={<span className="kr-loading" role="status">正在加载页面…</span>}>
+              <PageBody key={page === 'settings' ? page : String(state.demoMode)} page={page} />
+            </Suspense>
+          </PageBoundary>
         )}
       </main>
 
@@ -117,6 +124,23 @@ export function AppShell() {
       </footer>
     </div>
   )
+}
+
+class PageBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <section className="kr-alert stack" data-tone="error" role="alert">
+      <h1 className="kr-section-heading">页面加载失败</h1>
+      <p>请检查网络连接后重新加载，或从主导航打开其他页面。</p>
+      <div><button type="button" className="kr-button" onClick={() => window.location.reload()}>重新加载</button></div>
+    </section>
+  }
 }
 
 function PageBody({ page }: { page: Page }) {

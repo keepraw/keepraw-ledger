@@ -167,13 +167,28 @@ it('keeps identifier validation equivalent for Unicode, whitespace and control c
   const payload = await repository.exportDataBackup()
   const historical = (value: string) => value.length > 0 && value.length <= 256 && !/\s/.test(value) &&
     !Array.from(value).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+  // Check every code unit and report mismatches together, avoiding 65,536 matcher calls.
+  const mismatches: number[] = []
   for (let code = 0; code <= 0xffff; code++) {
     const id = `synthetic-${String.fromCharCode(code)}`
     payload.transactions[0]!.id = id
-    expect(validateBackup(payload)).toBe(historical(id))
+    if (validateBackup(payload) !== historical(id)) mismatches.push(code)
   }
+  expect(mismatches).toEqual([])
   for (const id of ['𝌆-合成-é', '', 'x'.repeat(257)]) {
     payload.transactions[0]!.id = id
     expect(validateBackup(payload)).toBe(historical(id))
   }
+})
+
+it('keeps a newer note and rejects an edit targeting a removed transaction', async () => {
+  await mount()
+  const id = app.visibleTransactions[0]!.id
+  await repository.setReviewNote(id, 'newer')
+  await expect(app.saveNote(id, 'stale', '')).rejects.toThrow('其他标签页')
+  await expect(app.saveNote(id, '', 'old')).rejects.toThrow('其他标签页')
+  expect((await db.reviewNotes.get(id))?.note).toBe('newer')
+  await db.transactions.delete(id)
+  await expect(app.saveNote(id, 'removed', 'newer')).rejects.toThrow('已不存在')
+  expect((await db.reviewNotes.get(id))?.note).toBe('newer')
 })

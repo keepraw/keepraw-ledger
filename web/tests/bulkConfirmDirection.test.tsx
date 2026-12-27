@@ -513,13 +513,15 @@ describe('946-transaction realistic batch confirmation, reconciliation, rollback
       </AppProvider>,
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: '交易复核 20' }))
-    fireEvent.click(screen.getByRole('button', { name: '全选全部待复核 20 笔' }))
-    fireEvent.click(screen.getByRole('button', { name: '批量确认' }))
+    const tabs = within(screen.getByRole('group', { name: '复核类型' }))
+    fireEvent.click(await tabs.findByRole('button', { name: '交易复核 20' }))
+    const actions = within(screen.getByRole('group', { name: '批量复核操作' }))
+    fireEvent.click(actions.getByRole('button', { name: '全选全部待复核 20 笔' }))
+    fireEvent.click(actions.getByRole('button', { name: '批量确认' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: '批量确认交易' })).getByRole('button', { name: '确定批量确认' }))
 
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: '交易复核 0' })).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: '账单对账 0' })).toBeInTheDocument()
+    expect(await tabs.findByRole('button', { name: '交易复核 0' })).toBeInTheDocument()
+    expect(tabs.getByRole('button', { name: '账单对账 0' })).toBeInTheDocument()
 
     expect(summarize(capturedApi.visibleTransactions)).toEqual(baseFixture.expectedTotals)
     expect(capturedApi.visibleStatements.every(s => s.status === 'reconciled' && s.reconciliation.status === 'passed')).toBe(true)

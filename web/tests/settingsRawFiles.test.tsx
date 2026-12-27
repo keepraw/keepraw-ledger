@@ -47,16 +47,18 @@ it('retains download, external-choice confirmation/cancellation, refresh, and re
   const row = screen.getAllByTestId('archive-file').find(row => row.textContent?.includes('synthetic.pdf'))!
   fireEvent.click(within(row).getByRole('button', { name: '下载原始文件' }))
   await waitFor(() => expect(triggerDownload).toHaveBeenCalledWith(expect.any(Blob), 'synthetic.pdf'))
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
   fireEvent.click(within(row).getByRole('button', { name: '设为外部保存' }))
-  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('dialog')).toHaveTextContent('synthetic.pdf')
+  fireEvent.click(screen.getByRole('button', { name: '取消' }))
   expect((await listArchiveFiles()).files.find(file => file.fileHash === 'synthetic')!.external).toBe(false)
   fireEvent.click(within(row).getByRole('button', { name: '设为外部保存' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent('synthetic.pdf')
+  fireEvent.click(screen.getByRole('button', { name: '确定外部保存' }))
   await waitFor(() => expect(row).toHaveTextContent('外部保存，不放入 ZIP'))
   expect(screen.getByTestId('raw-file-summary')).toHaveTextContent('包含在 ZIP 0 个')
   fireEvent.click(within(row).getByRole('button', { name: '恢复包含在 ZIP' }))
   await waitFor(() => expect(within(row).getByRole('button', { name: '设为外部保存' })).toBeEnabled())
-  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 it('shows the existing download error if an original disappears before clicking', async () => {
