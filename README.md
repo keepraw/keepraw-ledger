@@ -13,9 +13,9 @@ This project is under active development and is not a replacement for your bank'
 The web application currently includes:
 
 - **Statement import:** Bank-specific PDF and EML parsers, with explicit format detection instead of an unrestricted generic fallback.
-- **Transaction ledger:** Search, filtering, review, and CSV/XLSX export.
+- **Transaction ledger:** Search, filter and sort transactions, then export the matching rows as CSV or XLSX. The default page size is 50. Select a description to inspect its original text, source and review note.
 - **Reconciliation:** Compare parsed transactions with available bank statement summaries; flag missing or mismatched data for review.
-- **Data quality and review:** Surface low-confidence rows, possible duplicates, and incomplete information.
+- **Data quality and review:** Open a flagged group from Data Quality or a specific statement from Reconciliation or Import. Batch selection applies to the filtered review queue.
 - **Dashboard:** Spending summaries and trends. Unreconciled statements are excluded from the dashboard by default.
 - **Local-first storage:** IndexedDB through Dexie, with original statement attachments stored when the browser permits.
 - **Demo mode:** In-memory fictional sample data, isolated from the real ledger and blocked from real-statement imports.
@@ -141,6 +141,8 @@ The web application parses statements in the browser and stores ledger data unde
 
 This is a **local-processing model**, not a promise that the device never connects to the internet. The hosted website must load static assets, and other software on your device (including browser extensions) is outside the application's control.
 
+Transaction filters such as bank, card suffix, dates, direction, dashboard scope and statement ID can appear after `#` in the URL. They survive reloads and may appear in browser history or copied links. Search text and review notes stay out of the URL.
+
 IndexedDB data is isolated by browser profile and site origin:
 
 - Different devices and browser profiles do not automatically share data.
@@ -148,6 +150,8 @@ IndexedDB data is isolated by browser profile and site origin:
 - Clearing site data, using private browsing, or browser storage eviction can remove your local ledger.
 
 ### Backup formats
+
+Demo Mode hides the local original-file list and disables clearing the ledger. JSON and ZIP backup and restore still operate on the real local ledger, even in Demo Mode. XLSX export follows the currently displayed mode.
 
 | Backup type | Includes | Excludes / caveats |
 | --- | --- | --- |

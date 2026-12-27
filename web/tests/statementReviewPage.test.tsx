@@ -21,6 +21,7 @@ beforeEach(() => {
 
 it('acknowledges and undoes from all statements, updating both queue and navigation badge', async () => {
   const view = render(<AppShell />)
+  await screen.findByRole('heading', { name: '人工复核' })
   expect(screen.getByTestId('nav-review')).toHaveTextContent('人工复核1')
   fireEvent.click(screen.getByRole('button', { name: '确认无需对账' }))
   await waitFor(() => expect(app.acknowledgeStatement).toHaveBeenCalledWith(app.visibleStatements[0]!.id, true))
@@ -39,6 +40,7 @@ it('does not offer acknowledgement for a mismatch and shows failed-save errors',
   const statement = app.visibleStatements[0]!
   app.visibleStatements = [{ ...statement, reconciliation: { ...statement.reconciliation, status: 'mismatch' } }]
   const view = render(<AppShell />)
+  await screen.findByRole('heading', { name: '人工复核' })
   expect(screen.queryByRole('button', { name: '确认无需对账' })).not.toBeInTheDocument()
   app.visibleStatements = [statement]
   view.rerender(<AppShell />)

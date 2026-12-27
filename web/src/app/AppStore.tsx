@@ -27,7 +27,6 @@ import {
 } from '../db/repository'
 import { deriveStatementState } from '../core/statementState'
 import { createDemoSnapshot, patchDemoSnapshot } from '../demo/demoStore'
-import { buildFullBackupZip, restoreFullBackupZip } from '../backup/archive'
 import { repairBocDescriptions as persistBocDescriptionRepair, type BocDescriptionRepairResult } from '../db/bocDescriptionRepair'
 import {
   hashLegacyFile,
@@ -35,6 +34,7 @@ import {
   previewLegacyWorkbook,
   type LegacyExisting,
 } from '../importers/legacyImport'
+import { parseUploadedWorkbook } from '../importers/parseUploadedWorkbook'
 import type { LegacyPreview } from '../importers/types'
 import { ingestParsedStatement, failedImportRecord, unsupportedRecord, type IngestMeta, type IngestResult } from '../core/ingest'
 import type { ParsedStatement } from '../parsers/types'
@@ -56,9 +56,9 @@ export interface ImportProgress {
 
 export interface AppState extends Snapshot {
   ready: boolean
+  startupFailed: boolean
   settings: AppSettings
   notes: Record<string, string>
-  progress: ImportProgress | null
   /** True when Demo Mode is on: real rows are hidden and imports are blocked. */
   demoMode: boolean
 }
@@ -76,8 +76,7 @@ interface AppApi {
   recomputeStatement: (statementId: string) => Promise<void>
   acknowledgeStatement: (statementId: string, acknowledged: boolean) => Promise<void>
   repairBocDescriptions: () => Promise<BocDescriptionRepairResult>
-  saveNote: (transactionId: string, note: string) => Promise<void>
-  backup: () => Promise<void>
+  saveNote: (transactionId: string, note: string, expected?: string) => Promise<void>
   backupData: () => Promise<void>
   backupFull: () => Promise<{ warning: string | null }>
   exportLedgerXlsx: () => Promise<void>
@@ -88,6 +87,9 @@ interface AppApi {
   visibleTransactions: Transaction[]
   visibleImports: ImportRecord[]
 }
+
+const ProgressContext = createContext<ImportProgress | null>(null)
+export function useImportProgress() { return useContext(ProgressContext) }
 
 const AppContext = createContext<AppApi | null>(null)
 
@@ -126,6 +128,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // The queue must see earlier Demo edits even before React commits a render.
   const demoCurrent = useRef(demoSnapshot)
   const demoGeneration = useRef(0)
+  const [startupFailed, setStartupFailed] = useState(false)
   const [ready, setReady] = useState(false)
   const [progress, setProgress] = useState<ImportProgress | null>(null)
   const initialised = useRef(false)
@@ -156,11 +159,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => enqueue(() => reload()), [enqueue, reload])
 
   useEffect(() => {
+    if (!ready) return
     const unsubscribe = subscribeLedgerChanges(() => { void refresh() })
     const onFocus = () => { void refresh() }
     window.addEventListener('focus', onFocus)
     return () => { unsubscribe(); window.removeEventListener('focus', onFocus) }
-  }, [refresh])
+  }, [refresh, ready])
 
   useEffect(() => {
     if (initialised.current) return
@@ -170,7 +174,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // First visits still use the in-memory demo; load the real snapshot once.
       await reload(true)
       setReady(true)
-    })
+    }).catch(() => setStartupFailed(true))
   }, [enqueue, reload])
 
   const setSettings = useCallback((patch: Partial<AppSettings>) => {
@@ -346,6 +350,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           buffer,
           { fileName: file.name, fileSize: file.size, fileHash },
           existing,
+          parseUploadedWorkbook,
         )
       } finally {
         setProgress(null)
@@ -463,7 +468,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
   }, [enqueue, reload, settings.demoMode])
 
-  const saveNote = useCallback((transactionId: string, note: string) => {
+  const saveNote = useCallback((transactionId: string, note: string, expected?: string) => {
     // Capture the caller's ownership before queueing. A later mode switch must
     // never turn an in-memory demo write into a real database write.
     const demoRequest = settings.demoMode
@@ -482,7 +487,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return
       }
       if ((await loadSettings()).demoMode) throw new Error('演示模式已开启，请切回真实模式后重新保存备注。')
-      await setReviewNote(transactionId, note)
+      await setReviewNote(transactionId, note, expected)
       setNotes(current => {
         const next = { ...current }
         if (note.trim()) next[transactionId] = note.trim()
@@ -499,11 +504,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     )
   }), [enqueue])
 
-  const backup = useCallback(async () => {
-    await backupData()
-  }, [backupData])
-
   const backupFull = useCallback((): Promise<{ warning: string | null }> => enqueue(async () => {
+    const { buildFullBackupZip } = await import('../backup/archive')
     const { blob, warning } = await buildFullBackupZip()
     triggerDownload(blob, `credit-card-full-backup-${new Date().toISOString().slice(0, 10)}.zip`)
     return { warning }
@@ -515,6 +517,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (file: File) => enqueue(async () => {
       try {
         if (file.name.toLowerCase().endsWith('.zip')) {
+          const { restoreFullBackupZip } = await import('../backup/archive')
           const result = await restoreFullBackupZip(file)
           await reload()
           const notesPart = result.backupVersion === 2
@@ -582,7 +585,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<AppApi>(
     () => ({
-      state: { ...snapshot, ready, settings, notes: settings.demoMode ? demoNotes : notes, progress, demoMode: settings.demoMode },
+      state: { ...snapshot, ready, startupFailed, settings, notes: settings.demoMode ? demoNotes : notes, demoMode: settings.demoMode },
       refresh,
       setSettings,
       importFiles,
@@ -595,7 +598,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       acknowledgeStatement,
       repairBocDescriptions,
       saveNote,
-      backup,
       backupData,
       backupFull,
       exportLedgerXlsx,
@@ -612,7 +614,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       notes,
       demoNotes,
-      progress,
+      startupFailed,
       refresh,
       setSettings,
       importFiles,
@@ -625,7 +627,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       acknowledgeStatement,
       repairBocDescriptions,
       saveNote,
-      backup,
       backupData,
       backupFull,
       exportLedgerXlsx,
@@ -638,7 +639,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ],
   )
 
-  return <AppContext.Provider value={api}>{children}</AppContext.Provider>
+  return <AppContext.Provider value={api}><ProgressContext.Provider value={settings.demoMode ? null : progress}>{children}</ProgressContext.Provider></AppContext.Provider>
 }
 
 async function readFileWithRetry(file: File): Promise<ArrayBuffer> {

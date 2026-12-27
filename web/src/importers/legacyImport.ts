@@ -22,7 +22,7 @@ import {
   type LegacyPreview,
   type NormalizedLegacyRow,
 } from './types'
-import { readSheetData } from './workbook'
+import { openWorkbook } from './workbook'
 import { compareNativeLedgerRows, detectNativeLedgerShape, NATIVE_LEDGER_SHEET, parseNativeLedgerRows } from './legacyKeeprawLedgerExportV1'
 
 export const LEGACY_ADAPTER_VERSION = '1.0.0'
@@ -70,8 +70,9 @@ export async function previewLegacyWorkbook(
   buffer: ArrayBuffer,
   meta: LegacyFileMeta,
   existing: LegacyExisting,
+  parse: typeof detectLegacyAdapter = detectLegacyAdapter,
 ): Promise<LegacyPreview> {
-  const detected = await detectLegacyAdapter(buffer)
+  const detected = await parse(buffer)
   if (!detected) throw new LegacyFormatError()
   const { formatId, parsed } = detected
 
@@ -142,10 +143,11 @@ export async function previewLegacyWorkbook(
  * when the workbook matches nothing. Never guesses: a missing sheet or a
  * missing column rejects the file.
  */
-async function detectLegacyAdapter(
+export async function detectLegacyAdapter(
   buffer: ArrayBuffer,
 ): Promise<{ formatId: LegacyFormatId; parsed: { rows: NormalizedLegacyRow[]; anomalies: LegacyAnomaly[]; totalRows: number; reviewIssues?: LegacyPreview['reviewIssues'] } } | null> {
-  const nativeSheet = await readSheetData(buffer, NATIVE_LEDGER_SHEET)
+  const readSheet = await openWorkbook(buffer)
+  const nativeSheet = readSheet(NATIVE_LEDGER_SHEET)
   if (nativeSheet.rows.length > 0) {
     const header = nativeSheet.rows[0]!
     const width = detectNativeLedgerShape(header)
@@ -153,7 +155,7 @@ async function detectLegacyAdapter(
       // A native export never contains another recognized migration source.
       for (const [name, detect] of [[LEGACY_STANDARD_SHEET, detectLegacyShape], [LEGACY_UNIFIED_BILL_SHEET, detectUnifiedBillShape]] as const) {
         if (!nativeSheet.sheetNames.includes(name)) continue
-        const other = await readSheetData(buffer, name)
+        const other = readSheet(name)
         if (other.rows.length && detect(other.rows[0]!)) throw new LegacyFormatError('工作簿包含多个可识别的迁移来源，拒绝选择其中之一')
       }
       return { formatId: LEGACY_KEEPRAW_LEDGER_EXPORT_V1, parsed: parseNativeLedgerRows(nativeSheet.rows.slice(1), width) }
@@ -162,7 +164,7 @@ async function detectLegacyAdapter(
       throw new LegacyFormatError('原生交易导出表头不完整、顺序错误或存在冲突；仅接受完整新版 27 列或旧版 20/21/22/23/26/27/28 列 schema')
     }
   }
-  const pythonSheet = await readSheetData(buffer, LEGACY_STANDARD_SHEET)
+  const pythonSheet = readSheet(LEGACY_STANDARD_SHEET)
   if (pythonSheet.rows.length > 0) {
     const shape = detectLegacyShape(pythonSheet.rows[0] as unknown[])
     if (shape) {
@@ -184,7 +186,7 @@ async function detectLegacyAdapter(
     }
   }
 
-  const unifiedSheet = await readSheetData(buffer, LEGACY_UNIFIED_BILL_SHEET)
+  const unifiedSheet = readSheet(LEGACY_UNIFIED_BILL_SHEET)
   if (unifiedSheet.rows.length > 0) {
     const shape = detectUnifiedBillShape(unifiedSheet.rows[0] as unknown[])
     if (shape) return { formatId: LEGACY_UNIFIED_BILL_V1, parsed: parseUnifiedBillRows(unifiedSheet.rows.slice(1), shape) }

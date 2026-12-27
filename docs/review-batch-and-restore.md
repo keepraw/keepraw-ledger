@@ -21,6 +21,16 @@ columns, parsers or identity algorithms change.
 
 ## Review UI
 
+Open a transaction description to inspect the original evidence and edit its
+note. The quick editor pins the transaction ID when typing starts, even if the
+row leaves the queue. Saving checks the transaction and the original note
+together in IndexedDB. A concurrent edit blocks the save and leaves the draft
+available to copy. To remove a saved note, choose Delete and confirm. The
+notes list remains available when the review queue is empty.
+
+A statement link limits both review lists to that statement. A flag link opens
+the matching transaction queue. Clearing a filter keeps the active review tab.
+
 The transaction queue keeps its existing predicate and defaults to 100 rows per
 page, with 50/100/200 choices, range/count, first/previous/next/last controls and
 immediate clamping when operations shrink the queue. Statements, statement

@@ -13,8 +13,8 @@ style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self';
 object-src 'none'; base-uri 'none'; form-action 'none'
 ```
 
-- Vite entry points, lazy PDF.js/PostalMime/SheetJS chunks, styles and the PDF.js
-  module Worker are served from the same origin. Same-origin connections remain
+- Vite entry points, lazy page and library chunks, styles and the PDF.js and
+  XLSX module Workers are served from the same origin. Same-origin connections remain
   available for local asset retrieval; no bank, CDN, analytics or API origin is
   allowlisted. Dependency downloads during installation are not runtime origins.
 - React uses style attributes for chart dimensions, import progress and layout.

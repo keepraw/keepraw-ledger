@@ -17,9 +17,10 @@ rounding and preventing formula-like merchant text from being executable cells.
 CSV behavior is unchanged.
 
 The initial audit also found vulnerable Vitest/mocker/tinypool dependencies.
-Vitest and its UI are pinned to patched 4.1.11, retaining support for the CI's
-Node 22 runtime. The post-update `npm audit --json` reports zero vulnerabilities;
-no advisories are suppressed. CDN availability is now needed for fresh installs,
+Vitest and its UI are pinned to 4.1.12. The lockfile includes Vite 6.4.6,
+jsdom 27.4.0 and typescript-eslint 8.77.0. From `web/` on Node 22, run
+`npm ci` followed by `npm audit --audit-level=high`. This update reported
+zero vulnerabilities with the full development dependency tree included. CDN availability is now needed for fresh installs,
 and future releases require reviewing the maintainer's distribution and advisories.
 
 The single Validation workflow (`.github/workflows/ci.yml`) runs on pull requests,

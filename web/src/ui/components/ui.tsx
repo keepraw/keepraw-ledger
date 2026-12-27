@@ -181,7 +181,7 @@ export function HorizontalBars({
   data,
   formatValue,
 }: {
-  data: Array<{ label: string; value: number }>
+  data: Array<{ label: string; value: number; href?: string }>
   formatValue: (value: number) => string
 }) {
   const max = Math.max(1, ...data.map((entry) => entry.value))
@@ -190,7 +190,7 @@ export function HorizontalBars({
     <div>
       {data.map((entry) => (
         <div className="kr-horizontal-bar hbar" key={entry.label} data-label={entry.label} data-value={entry.value}>
-          <span className="kr-caption hbar-label">{entry.label}</span>
+          <span className="kr-caption hbar-label">{entry.href ? <a href={entry.href}>{entry.label}</a> : entry.label}</span>
           <span className="kr-bar-track">
             <span className="kr-bar" style={{ width: `${Math.max(2, (entry.value / max) * 100)}%` }} />
           </span>
@@ -199,4 +199,8 @@ export function HorizontalBars({
       ))}
     </div>
   )
+}
+
+export function TableRegion({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="kr-table-wrap" role="region" aria-label={label} tabIndex={0}>{children}</div>
 }

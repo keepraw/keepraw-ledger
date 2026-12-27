@@ -223,8 +223,14 @@ export async function getReviewNotes(): Promise<Record<string, string>> {
   return Object.fromEntries(rows.map((row) => [row.transactionId, row.note]))
 }
 
-export async function setReviewNote(transactionId: string, note: string): Promise<void> {
-  await db.transaction('rw', db.reviewNotes, db.settings, async () => {
+export async function setReviewNote(transactionId: string, note: string, expected?: string): Promise<void> {
+  await db.transaction('rw', db.reviewNotes, db.settings, db.transactions, async () => {
+    if (expected !== undefined) {
+      if (!await db.transactions.get(transactionId)) throw new Error('原交易已不存在，请保留草稿。')
+      if (((await db.reviewNotes.get(transactionId))?.note ?? '') !== expected) {
+        throw new Error('其他标签页已修改备注，请保留草稿并刷新后重试。')
+      }
+    }
     if (!note.trim()) await db.reviewNotes.delete(transactionId)
     else await db.reviewNotes.put({ transactionId, note: note.trim(), updatedAt: new Date().toISOString() })
     await bumpLedgerRevision()

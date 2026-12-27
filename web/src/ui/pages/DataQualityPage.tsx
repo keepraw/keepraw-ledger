@@ -251,7 +251,7 @@ export function DataQualityView({ report }: { report: DataQualityReport }) {
           <div className="card-head">
             <div>
               <h2 className="kr-section-heading">待处理问题</h2>
-              <p>点击数量跳转到已有复核页，不新建审核系统</p>
+              <p>标记数含已排除的交易。点击问题查看仍待复核的交易。</p>
             </div>
             <Badge tone={report.review.flagged > 0 ? 'warn' : 'ok'}>{report.review.flagged}</Badge>
           </div>
@@ -259,10 +259,10 @@ export function DataQualityView({ report }: { report: DataQualityReport }) {
             {flagEntries.length === 0 ? <p className="kr-caption">没有标记问题，账本很干净。</p> : null}
             {flagEntries.map(([flag, count]) => (
               <div className="kr-actions" key={flag}>
-                <a href="#/review" data-testid={`dq-flag-${flag}`} title="去人工复核">
+                <a href={`#/review?flag=${encodeURIComponent(flag)}`} data-testid={`dq-flag-${flag}`} title="去人工复核">
                   {REVIEW_FLAG_LABELS[flag as keyof typeof REVIEW_FLAG_LABELS]}
+                  {' '}<span data-testid={`dq-flag-${flag}-count`}>{count}</span>
                 </a>
-                <span data-testid={`dq-flag-${flag}-count`}>{count}</span>
               </div>
             ))}
             <div className="kr-actions">
@@ -273,7 +273,7 @@ export function DataQualityView({ report }: { report: DataQualityReport }) {
               <span className="kr-caption">重复文件导入（已跳过）</span>
               <span data-testid="dq-duplicate-files">{report.duplicates.duplicateFileImports}</span>
             </div>
-            <p className="kr-caption">导入去重基于已有 import 记录统计，未新增任何去重表。</p>
+            <p className="kr-caption">重复文件按导入记录统计。</p>
           </div>
         </div>
       </div>

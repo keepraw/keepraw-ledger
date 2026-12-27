@@ -72,7 +72,7 @@ describe('currency-safe totals and review observability', () => {
     app.visibleStatements = [statement]
     render(<DashboardPage />)
     expect(screen.getByTestId('duplicate-summary-warning')).toHaveTextContent('总额可能重复累计')
-    expect(screen.getByTestId('duplicate-summary-warning').querySelector('a')?.getAttribute('href')).toBe('#/review')
+    expect(screen.getByTestId('duplicate-summary-warning').querySelector('a')?.getAttribute('href')).toBe('#/review?flag=suspected_duplicate')
     expect(rows).toEqual(before)
   })
 

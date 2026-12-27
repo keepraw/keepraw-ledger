@@ -1,15 +1,18 @@
-import { needsBankColumnChoice, hasUnresolvedDirection, effectiveDirection, effectiveCurrencyForDirection, effectiveAmountForDirection } from '../../core/direction'
+import { needsBankColumnChoice, hasUnresolvedDirection, effectiveCurrencyForDirection, effectiveAmountForDirection } from '../../core/direction'
 import { transactionDisplayDescription } from '../../core/descriptionNormalizer'
 import { canAcknowledgeStatement, statementNeedsReview } from '../../core/statementState'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ReviewPagination, useReviewPagination } from '../components/ReviewPagination'
+import { Pagination, usePagination } from '../components/Pagination'
 import { useApp } from '../../app/AppStore'
 import { formatMinor } from '../../core/money'
 import { buildDuplicateReviewDetails } from '../../core/migrationAudit'
 import { REVIEW_FLAG_LABELS, bankName, type Transaction } from '../../core/types'
-import { MAX_NOTE_CHARS } from '../../backup/validation'
+import { ConfirmDialog } from '../components/Actions'
+import { NoteEditor, TransactionAmount, TransactionDescription, TransactionDirection } from '../components/TransactionDetails'
+import { pageParams } from '../router'
 import {
   Badge,
+  TableRegion,
   DemoBadge,
   EmptyState,
   FlagList,
@@ -20,14 +23,14 @@ import {
 } from '../components/ui'
 
 export function ReviewPage() {
-  const { visibleStatements, visibleTransactions, updateTransaction, reviewTransactions, saveNote, state, recomputeStatement, acknowledgeStatement } = useApp()
-  const [tab, setTab] = useState<'statements' | 'transactions'>('statements')
+  const { visibleStatements, visibleTransactions, updateTransaction, reviewTransactions, state, recomputeStatement, acknowledgeStatement } = useApp()
+  const [params] = useState(pageParams)
+  const flag = params.get('flag')
+  const activeFlag = REVIEW_FLAG_ORDER.find(key => key === flag)
+  const statementId = params.get('statement')
+  const [tab, setTab] = useState<'statements' | 'transactions'>(activeFlag || params.get('tab') === 'transactions' ? 'transactions' : 'statements')
   const [showAllStatements, setShowAllStatements] = useState(false)
   const [selectedStatement, setSelectedStatement] = useState<string | null>(null)
-  const [draft, setDraft] = useState({ demoMode: state.demoMode, text: '' })
-  const draftNote = draft.demoMode === state.demoMode ? draft.text : ''
-  const [noteError, setNoteError] = useState<string | null>(null)
-  useEffect(() => { setDraft({ demoMode: state.demoMode, text: '' }); setNoteError(null) }, [state.demoMode])
   const [recomputing, setRecomputing] = useState(false)
   const [recomputeError, setRecomputeError] = useState<string | null>(null)
   const transactionsById = useMemo(() => new Map(visibleTransactions.map((tx) => [tx.id, tx])), [visibleTransactions])
@@ -41,23 +44,26 @@ export function ReviewPage() {
     () =>
       visibleTransactions.filter(
         (tx) => {
+          if (activeFlag && !tx.flags.includes(activeFlag)) return false
+          if (statementId && tx.statementId !== statementId) return false
           const flags = tx.flags.filter(flag => flag !== 'uncategorized')
           return tx.reviewStatus !== 'rejected' && ((tx.reviewStatus === 'pending' && (tx.flags.length === 0 || flags.length > 0)) ||
             flags.length > 0 || hasUnresolvedDirection(tx))
         },
       ),
-    [visibleTransactions],
+    [visibleTransactions, activeFlag, statementId],
   )
 
-  const reviewStatements = showAllStatements ? visibleStatements : flaggedStatements
-  const statementPagination = useReviewPagination(reviewStatements.length, `${state.demoMode}:${showAllStatements}`)
+  const reviewStatements = statementId ? visibleStatements.filter(row => row.id === statementId)
+    : showAllStatements ? visibleStatements : flaggedStatements
+  const statementPagination = usePagination(reviewStatements.length, `${state.demoMode}:${showAllStatements}`)
   const pageStatements = reviewStatements.slice(statementPagination.start, statementPagination.end)
   const active = pageStatements.find(s => s.id === selectedStatement) ?? pageStatements[0] ?? null
   const statementTransactions = useMemo(
     () => active ? visibleTransactions.filter(tx => tx.statementId === active.id) : [], [active, visibleTransactions],
   )
-  const detailPagination = useReviewPagination(statementTransactions.length, active?.id)
-  const transactionPagination = useReviewPagination(flaggedTransactions.length, state.demoMode)
+  const detailPagination = usePagination(statementTransactions.length, active?.id)
+  const transactionPagination = usePagination(flaggedTransactions.length, state.demoMode)
   const pageTransactions = useMemo(() => flaggedTransactions.slice(transactionPagination.start, transactionPagination.end),
     [flaggedTransactions, transactionPagination.start, transactionPagination.end])
   const duplicateDetails = useMemo(() => buildDuplicateReviewDetails(visibleTransactions,
@@ -73,13 +79,6 @@ export function ReviewPage() {
     if (pageCheckbox.current) pageCheckbox.current.indeterminate = !allPageSelected && pageTransactions.some(tx => selectedSet.has(tx.id))
   }, [allPageSelected, pageTransactions, selectedSet, tab])
   const [confirmation, setConfirmation] = useState<{ ids: string[]; decision: 'confirmed' | 'rejected'; demoMode: boolean } | null>(null)
-  const confirmationRef = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = confirmationRef.current
-    if (!element || !confirmation || confirmation.demoMode !== state.demoMode) return
-    if (typeof element.showModal === 'function') element.showModal()
-    else element.setAttribute('open', '')
-  }, [confirmation, state.demoMode])
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [reviewBusy, setReviewBusy] = useState(false)
   const submitting = useRef(false)
@@ -92,7 +91,6 @@ export function ReviewPage() {
     return { demoMode: state.demoMode, ids: next }
   })
   const dismissConfirmation = () => {
-    confirmationRef.current?.close?.()
     setConfirmation(null)
   }
   const applyBatch = async () => {
@@ -113,7 +111,7 @@ export function ReviewPage() {
     finally { submitting.current = false; setReviewBusy(false) }
   }
   const noteEntries = useMemo(() => Object.entries(state.notes), [state.notes])
-  const notePagination = useReviewPagination(noteEntries.length, state.demoMode)
+  const notePagination = usePagination(noteEntries.length, state.demoMode)
 
   const recompute = async (statementId: string): Promise<void> => {
     setRecomputing(true)
@@ -136,7 +134,7 @@ export function ReviewPage() {
         </div>
         <div className="kr-actions" role="group" aria-label="复核类型">
           <button className="kr-button" data-variant={tab === 'statements' ? 'primary' : undefined} type="button" aria-pressed={tab === 'statements'} onClick={() => setTab('statements')}>
-            账单对账 {flaggedStatements.length}
+            账单对账 {statementId ? reviewStatements.length : flaggedStatements.length}
           </button>
           <button className="kr-button" data-variant={tab === 'transactions' ? 'primary' : undefined} type="button" aria-pressed={tab === 'transactions'} onClick={() => setTab('transactions')}>
             交易复核 {flaggedTransactions.length}
@@ -146,27 +144,25 @@ export function ReviewPage() {
 
       {reviewError && !confirmation ? <div className="kr-alert" data-tone="error" role="alert">{reviewError}</div> : null}
       {confirmation && confirmation.demoMode === state.demoMode ? (
-        <dialog ref={confirmationRef} className="kr-dialog" onCancel={event => {
-          event.preventDefault()
-          if (!reviewBusy) dismissConfirmation()
-        }} aria-labelledby="bulk-review-title">
-          <h2 className="kr-section-heading" id="bulk-review-title">{confirmation.decision === 'confirmed' ? '批量确认交易' : '批量排除交易'}</h2>
+        <ConfirmDialog title={confirmation.decision === 'confirmed' ? '批量确认交易' : '批量排除交易'}
+          busy={reviewBusy} danger={confirmation.decision === 'rejected'}
+          disabled={confirmation.ids.some(id => !flaggedById.has(id))}
+          confirmLabel={confirmation.decision === 'confirmed' ? '确定批量确认' : '确定批量排除'}
+          onCancel={dismissConfirmation} onConfirm={() => void applyBatch()}>
           <p>确定批量{confirmation.decision === 'confirmed' ? '确认' : '排除'} {confirmation.ids.length.toLocaleString('en-US')} 笔交易吗？</p>
           <p>{confirmation.decision === 'confirmed' ? '确认后将接受所选交易当前已有的借贷方向，并清除所选交易的复核标记。交易原始金额和银行来源证据不会改变。' : '排除后会保留原有标记，所选交易将退出复核队列。'}</p>
           {confirmation.decision === 'confirmed' && confirmation.ids.some(id => flaggedById.get(id)?.flags.includes('suspected_duplicate')) ? <p className="kr-alert" data-tone="warning">所选记录包含疑似重复交易：确认后会清除疑似重复标记，这些交易将不再因该标记进入复核队列。请先核对来源和交易次数。</p> : null}
           {confirmation.ids.some(id => !flaggedById.has(id)) ? <p role="alert">待复核记录已变化，请取消并重新选择。</p> : null}
           {reviewError ? <p className="kr-alert" data-tone="error" role="alert">{reviewError}</p> : null}
-          <div className="kr-actions">
-            <button className="kr-button" type="button" disabled={reviewBusy} onClick={dismissConfirmation}>取消</button>
-            <button className="kr-button" data-variant={confirmation.decision === 'confirmed' ? 'primary' : 'danger'} type="button" aria-busy={reviewBusy} disabled={reviewBusy || confirmation.ids.some(id => !flaggedById.has(id))} onClick={() => void applyBatch()}>
-              {reviewBusy ? '正在提交…' : confirmation.decision === 'confirmed' ? '确定批量确认' : '确定批量排除'}
-            </button>
-          </div>
-        </dialog>
+        </ConfirmDialog>
       ) : null}
       {recomputeError ? <div className="kr-alert" data-tone="error" role="alert">{recomputeError}</div> : null}
 
-      {tab === 'statements' ? (
+      {(statementId || activeFlag) && <div className="kr-actions">
+        <Badge tone="info">{activeFlag ? `交易筛选 · ${REVIEW_FLAG_LABELS[activeFlag]}` : '仅显示所选账单'}</Badge>
+        <a href={tab === 'transactions' ? '#/review?tab=transactions' : '#/review'}>清除筛选</a>
+      </div>}
+      {tab === 'statements' && !statementId ? (
         <label className="kr-actions kr-label">
           <input type="checkbox" checked={showAllStatements} onChange={event => setShowAllStatements(event.target.checked)} />
           显示全部账单（可重新核对历史状态）
@@ -176,12 +172,12 @@ export function ReviewPage() {
       {tab === 'statements' ? (
         reviewStatements.length === 0 ? (
           <div className="kr-panel">
-            <EmptyState title="所有账单都已通过对账" hint="导入新账单后，若账单汇总与交易明细不一致，会在这里列出差额。" />
+            <EmptyState title={statementId ? "未找到这份账单" : "所有账单都已通过对账"} hint="导入新账单后，若账单汇总与交易明细不一致，会在这里列出差额。" />
           </div>
         ) : (
           <>
             <div className="kr-panel">
-              <div className="kr-table-wrap" role="region" aria-label="待复核账单列表" tabIndex={0}>
+              <TableRegion label="待复核账单列表">
                 <table className="kr-table">
                   <thead>
                     <tr>
@@ -218,10 +214,10 @@ export function ReviewPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableRegion>
             </div>
 
-            <ReviewPagination label="账单对账" pagination={statementPagination} />
+            <Pagination label="账单对账" unit="份" pagination={statementPagination} />
             {active ? (
               <aside className="kr-detail stack" aria-labelledby="statement-review-title">
                 <div className="card-head">
@@ -251,7 +247,7 @@ export function ReviewPage() {
                   <ReconciliationChecks statement={active} />
 
                   <h3 className="kr-card-title">账单汇总原始值</h3>
-                  <div className="kr-table-wrap" role="region" aria-label="账单汇总原始值" tabIndex={0}>
+                  <TableRegion label="账单汇总原始值">
                     <table className="kr-table">
                       <thead>
                         <tr>
@@ -270,10 +266,10 @@ export function ReviewPage() {
                         <SummaryRow label="最小还款额" minor={active.summary.minimumPaymentMinor} />
                       </tbody>
                     </table>
-                  </div>
+                  </TableRegion>
 
                   <h3 className="kr-card-title">该账单的交易（{statementTransactions.length} 笔）</h3>
-                  <div className="kr-table-wrap" role="region" aria-label="该账单的交易" tabIndex={0}>
+                  <TableRegion label="该账单的交易">
                     <table className="kr-table">
                       <thead>
                         <tr>
@@ -288,15 +284,10 @@ export function ReviewPage() {
                         {statementTransactions.slice(detailPagination.start, detailPagination.end).map((tx) => (
                           <tr key={tx.id}>
                             <td className="kr-number">{tx.transactionDate}</td>
-                            <td className="wrap-text" title={tx.rawDescription}>
-                              {transactionDisplayDescription(tx)}
-                            </td>
-                            <td className="kr-number">
-                              {formatMinor(effectiveAmountForDirection(tx) ?? tx.settlementAmountMinor, effectiveCurrencyForDirection(tx))}
-                      {tx.directionResolution ? <small className="kr-caption amount-note">原始：{formatMinor(tx.settlementAmountMinor, tx.settlementCurrency)}</small> : null}
-                            </td>
+                            <td className="wrap-text"><TransactionDescription tx={tx} /></td>
+                            <td className="kr-number"><TransactionAmount tx={tx} /></td>
                             <td>
-                              <DirectionBadge direction={effectiveDirection(tx)} />
+                              <TransactionDirection tx={tx} />
                             </td>
                             <td>
                               <ReviewStatusBadge status={tx.reviewStatus} />
@@ -305,8 +296,8 @@ export function ReviewPage() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
-                  <ReviewPagination label="账单交易" pagination={detailPagination} />
+                  </TableRegion>
+                  <Pagination label="账单交易" pagination={detailPagination} />
                 </div>
               </aside>
             ) : null}
@@ -319,15 +310,15 @@ export function ReviewPage() {
       ) : (
         <div className="kr-panel">
           <div className="card-pad stack">
-            <div className="kr-actions">
-              <button className="kr-button" data-size="compact" type="button" disabled={reviewBusy} onClick={() => choose(flaggedTransactions.map(tx => tx.id), true)}>全选全部待复核 {flaggedTransactions.length.toLocaleString('en-US')} 笔</button>
+            <div className="kr-actions" role="group" aria-label="批量复核操作">
+              <button className="kr-button" data-size="compact" type="button" disabled={reviewBusy} onClick={() => choose(flaggedTransactions.map(tx => tx.id), true)}>{activeFlag || statementId ? '全选筛选结果' : '全选全部待复核'} {flaggedTransactions.length.toLocaleString('en-US')} 笔</button>
               <button className="kr-button" data-size="compact" type="button" disabled={reviewBusy || selectedIds.length === 0} onClick={() => setSelection({ demoMode: state.demoMode, ids: new Set() })}>清空选择</button>
               <span data-testid="review-selection-count">已选择 {selectedIds.length.toLocaleString('en-US')} 笔</span>
               <button className="kr-button" data-size="compact" type="button" disabled={reviewBusy || selectedIds.length === 0} onClick={() => { setReviewError(null); setConfirmation({ ids: [...selectedIds], decision: 'confirmed', demoMode: state.demoMode }) }}>批量确认</button>
               <button className="kr-button" data-size="compact" data-variant="danger" type="button" disabled={reviewBusy || selectedIds.length === 0} onClick={() => { setReviewError(null); setConfirmation({ ids: [...selectedIds], decision: 'rejected', demoMode: state.demoMode }) }}>批量排除</button>
             </div>
           </div>
-          <div className="kr-table-wrap" role="region" aria-label="待复核交易" tabIndex={0}>
+          <TableRegion label="待复核交易">
             <table className="kr-table" data-testid="review-table">
               <thead>
                 <tr>
@@ -346,15 +337,10 @@ export function ReviewPage() {
                   <tr key={tx.id}>
                     <td><input type="checkbox" aria-label={`选择交易 ${tx.id}`} value={tx.id} checked={selectedSet.has(tx.id)} disabled={reviewBusy} onChange={event => choose([tx.id], event.target.checked)} /></td>
                     <td className="kr-number">{tx.transactionDate}</td>
-                    <td className="wrap-text" title={tx.rawDescription}>
-                      {transactionDisplayDescription(tx)}
-                    </td>
-                    <td className="kr-number">
-                      {formatMinor(effectiveAmountForDirection(tx) ?? tx.settlementAmountMinor, effectiveCurrencyForDirection(tx))}
-                      {tx.directionResolution ? <small className="kr-caption amount-note">原始：{formatMinor(tx.settlementAmountMinor, tx.settlementCurrency)}</small> : null}
-                    </td>
+                    <td className="wrap-text"><TransactionDescription tx={tx} /></td>
+                    <td className="kr-number"><TransactionAmount tx={tx} /></td>
                     <td>
-                      <DirectionBadge direction={effectiveDirection(tx)} />
+                      <TransactionDirection tx={tx} />
                     </td>
                     <td>
                       <FlagList flags={tx.flags} />
@@ -395,8 +381,8 @@ export function ReviewPage() {
                 ))}
               </tbody>
             </table>
-          </div>
-          <ReviewPagination label="交易复核" pagination={transactionPagination} />
+          </TableRegion>
+          <Pagination label="交易复核" pagination={transactionPagination} />
         </div>
       )}
 
@@ -410,43 +396,17 @@ export function ReviewPage() {
         </div>
       ) : null}
 
-      {flaggedTransactions.length > 0 ? (
-        <div className="kr-panel">
-          <div className="card-head">
-            <div>
-              <h2 className="kr-section-heading">复核备注</h2>
-              <p>{state.demoMode ? '针对第一笔演示交易记录备注，仅在本次会话中保留。' : '可以针对第一笔待复核交易记录备注，备注会持久保存在本机'}</p>
-            </div>
+      <div className="kr-panel">
+        <div className="card-head">
+          <div>
+            <h2 className="kr-section-heading">复核备注</h2>
+            <p>点击表格中的交易描述，可查看原文并编辑该笔备注。下方列出当前账本的所有备注。</p>
           </div>
-          <div className="card-pad kr-actions">
-            <input
-              className="kr-input grow-input"
-              aria-label="复核备注"
-              placeholder="例如：与银行 App 对账一致，确认为退款"
-              value={draftNote}
-              // Cap new input at the validated backup bound; previously stored
-              // longer notes remain fully backable up to the same bound.
-              maxLength={MAX_NOTE_CHARS}
-              onChange={(event) => setDraft({ demoMode: state.demoMode, text: event.target.value })}
-            />
-            <button
-              className="kr-button"
-              type="button"
-              onClick={() => {
-                const target = flaggedTransactions[0]
-                if (!target) return
-                setNoteError(null)
-                void saveNote(target.id, draftNote).then(() => setDraft({ demoMode: state.demoMode, text: '' })).catch(error => {
-                  setNoteError(error instanceof Error ? error.message : '保存备注失败，请重试。')
-                })
-              }}
-            >
-              保存备注
-            </button>
-          </div>
-          {noteError ? <div className="kr-alert" data-tone="error" role="alert">{noteError}</div> : null}
-          {Object.keys(state.notes).length > 0 ? (
-            <div className="card-pad stack">
+        </div>
+        <div className="card-pad stack">
+          <NoteEditor key={String(state.demoMode)} tx={pageTransactions[0] && !state.notes[pageTransactions[0].id] ? pageTransactions[0] : undefined} />
+          {noteEntries.length > 0 ? (
+            <div className="stack">
               {noteEntries.slice(notePagination.start, notePagination.end).map(([id, note]) => {
                 const tx = transactionsById.get(id)
                 return (
@@ -454,16 +414,17 @@ export function ReviewPage() {
                     <Badge tone="muted">备注</Badge>
                     <div>
                       <div>{note}</div>
-                      <div className="kr-caption">{tx ? `${tx.transactionDate} ${transactionDisplayDescription(tx)}` : '该交易已不存在'}</div>
+                      <div className="kr-caption">{tx ? <>{tx.transactionDate} <TransactionDescription tx={tx} /></> : '该交易已不存在'}</div>
                     </div>
                   </div>
                 )
               })}
             </div>
           ) : null}
-          {noteEntries.length > 0 ? <ReviewPagination label="复核备注" pagination={notePagination} /> : null}
+          {noteEntries.length === 0 && !pageTransactions.length && <p className="kr-caption">暂无备注</p>}
         </div>
-      ) : null}
+        {noteEntries.length > 0 && <Pagination label="复核备注" pagination={notePagination} unit="条" />}
+      </div>
     </>
   )
 }
@@ -495,7 +456,7 @@ function DuplicateComparison({ transaction, candidates, candidateCount, differin
       <p>保留全部记录；确认前统计可能重复累计。以下最多显示 3 笔候选，不代表同一真实交易。</p>
       <p>示例差异：{differingFields.map((field) => DIFFERENCE_LABELS[field] ?? field).join('、') || '所列业务字段相同，仍需核实来源和交易次数'}</p>
       {candidates.length === 0 ? <p>当前账本无法定位候选，请对照原始文件核实。</p> : null}
-      <div className="kr-table-wrap" role="region" aria-label="疑似重复交易对照" tabIndex={0}>
+      <TableRegion label="疑似重复交易对照">
         <table className="kr-table">
           <thead><tr><th scope="col">记录</th><th scope="col">银行 / 卡尾号</th><th scope="col" className="kr-number">交易日 / 入账日</th><th scope="col">描述</th><th scope="col" className="kr-number">原币金额</th><th scope="col" className="kr-number">结算金额</th><th scope="col">方向</th><th scope="col">来源</th><th scope="col">复核状态</th></tr></thead>
           <tbody>{[transaction, ...candidates].map((row, index) => (
@@ -511,7 +472,7 @@ function DuplicateComparison({ transaction, candidates, candidateCount, differin
             </tr>
           ))}</tbody>
         </table>
-      </div>
+      </TableRegion>
     </details>
   )
 }
