@@ -22,7 +22,7 @@ test('excluding one 128.80 row publishes a reconciled statement immediately and 
   await seed(page, 2)
   await page.goto('/#/review')
   await page.getByRole('button', { name: /交易复核/ }).click()
-  const target = page.getByTestId('review-table').locator('tbody tr').filter({ has: page.locator('td[title="消费 合成商户1"]') })
+  const target = page.getByTestId('review-table').locator('tbody tr').filter({ has: page.getByTitle('消费 合成商户1', { exact: true }) })
   await expect(target).toContainText('合成商户1')
   await expect(target).not.toContainText('消费 合成商户1')
   await target.getByRole('button', { name: '排除' }).click()
